@@ -160,7 +160,7 @@ def sync_cities(
                 results.append(entry)
             else:
                 records = payload.get("data") or []
-                size_bytes, sha256 = write_json_gz(out_path, payload)
+                size_bytes, sha256, _ = write_json_gz(out_path, payload)
                 entry = append_ingest_log(
                     source="jp_mlit",
                     dataset="xit002_cities",
@@ -198,6 +198,20 @@ def sync_cities(
     return results
 
 
+def recent_year_quarters(n: int = 2, ref_dt: datetime | None = None) -> list[tuple[int, int]]:
+    """Return latest N (year, quarter) tuples for incremental Lookback probing."""
+    now = ref_dt or datetime.now()
+    y, q = now.year, (now.month - 1) // 3 + 1
+    out: list[tuple[int, int]] = []
+    for _ in range(n):
+        out.append((y, q))
+        q -= 1
+        if q == 0:
+            q = 4
+            y -= 1
+    return out
+
+
 def sync_transactions(
     client: MlitClient | None,
     areas: tuple[str, ...],
@@ -210,6 +224,7 @@ def sync_transactions(
     dry_run: bool = False,
     delay: float = 0.8,
     ods_dir: Path = ODS_DIR,
+    year_quarter_pairs: list[tuple[int, int]] | None = None,
 ) -> list[dict[str, Any]]:
     """Sync XIT001 real estate transaction & contract price records."""
     dt = dt or today_str()
@@ -218,111 +233,116 @@ def sync_transactions(
     current_year = now.year
     current_quarter = (now.month - 1) // 3 + 1
 
+    pairs = year_quarter_pairs if year_quarter_pairs is not None else [
+        (y, q)
+        for y in years
+        for q in quarters
+        if not (y > current_year or (y == current_year and q > current_quarter))
+    ]
+
     for area in areas:
         label = PREFECTURE_NAMES.get(area, f"area={area}")
-        for year in years:
-            for quarter in quarters:
-                # Skip strictly future quarters
-                if year > current_year or (year == current_year and quarter > current_quarter):
-                    continue
+        for year, quarter in pairs:
+            if year > current_year or (year == current_year and quarter > current_quarter):
+                continue
 
-                out_path = (
-                    ods_dir
-                    / "jp_mlit"
-                    / "xit001_transactions"
-                    / f"year={year}"
-                    / f"quarter={quarter}"
-                    / f"area={area}"
-                    / f"dt={dt}.json.gz"
-                )
-                partition = f"year={year}/quarter={quarter}/area={area}/dt={dt}"
+            out_path = (
+                ods_dir
+                / "jp_mlit"
+                / "xit001_transactions"
+                / f"year={year}"
+                / f"quarter={quarter}"
+                / f"area={area}"
+                / f"dt={dt}.json.gz"
+            )
+            partition = f"year={year}/quarter={quarter}/area={area}/dt={dt}"
 
-                if dry_run:
-                    exists_tag = "exists (would skip)" if (out_path.exists() and not force) else "would fetch"
-                    print(f"[DRY-RUN] XIT001 {year}Q{quarter} area={area} ({label}) -> {out_path} [{exists_tag}]")
-                    continue
+            if dry_run:
+                exists_tag = "exists (would skip)" if (out_path.exists() and not force) else "would fetch"
+                print(f"[DRY-RUN] XIT001 {year}Q{quarter} area={area} ({label}) -> {out_path} [{exists_tag}]")
+                continue
 
-                if out_path.exists() and not force:
-                    print(f"[SKIP] jp_mlit/xit001_transactions ({partition}) already exists")
-                    continue
+            if out_path.exists() and not force:
+                print(f"[SKIP] jp_mlit/xit001_transactions ({partition}) already exists")
+                continue
 
-                assert client is not None
-                params: dict[str, Any] = {
-                    "year": str(year),
-                    "quarter": str(quarter),
-                    "area": area,
-                    "language": language,
-                }
-                if price_classification:
-                    params["priceClassification"] = price_classification
+            assert client is not None
+            params: dict[str, Any] = {
+                "year": str(year),
+                "quarter": str(quarter),
+                "area": area,
+                "language": language,
+            }
+            if price_classification:
+                params["priceClassification"] = price_classification
 
-                t0 = time.time()
-                try:
-                    status_code, payload = client.get(XIT001_URL, params)
-                    elapsed = time.time() - t0
-                    if status_code == 404 or not payload or not payload.get("data"):
-                        entry = append_ingest_log(
-                            source="jp_mlit",
-                            dataset="xit001_transactions",
-                            partition=partition,
-                            status="empty",
-                            record_count=0,
-                            file_path=None,
-                            duration_sec=elapsed,
-                            extra={"area": area, "year": year, "quarter": quarter, "http_status": status_code},
-                        )
-                        print(
-                            f"[INFO] jp_mlit/xit001_transactions {year}Q{quarter} area={area}: "
-                            f"0 records / HTTP {status_code} (not yet published or empty)"
-                        )
-                        results.append(entry)
-                    else:
-                        records = payload.get("data") or []
-                        size_bytes, sha256 = write_json_gz(out_path, payload)
-                        entry = append_ingest_log(
-                            source="jp_mlit",
-                            dataset="xit001_transactions",
-                            partition=partition,
-                            status="success",
-                            record_count=len(records),
-                            file_path=out_path,
-                            file_size_bytes=size_bytes,
-                            sha256=sha256,
-                            duration_sec=elapsed,
-                            extra={
-                                "area": area,
-                                "year": year,
-                                "quarter": quarter,
-                                "language": language,
-                                "priceClassification": price_classification or "all",
-                            },
-                        )
-                        print(
-                            f"[OK] jp_mlit/xit001_transactions {year}Q{quarter} area={area} ({label}): "
-                            f"{len(records):,} records | {size_bytes / 1024:.1f} KB | {elapsed:.1f}s"
-                        )
-                        results.append(entry)
-                except Exception as exc:
-                    elapsed = time.time() - t0
-                    append_ingest_log(
+            t0 = time.time()
+            try:
+                status_code, payload = client.get(XIT001_URL, params)
+                elapsed = time.time() - t0
+                if status_code == 404 or not payload or not payload.get("data"):
+                    entry = append_ingest_log(
                         source="jp_mlit",
                         dataset="xit001_transactions",
                         partition=partition,
-                        status="error",
+                        status="empty",
                         record_count=0,
                         file_path=None,
                         duration_sec=elapsed,
-                        extra={"area": area, "year": year, "quarter": quarter},
-                        error=str(exc),
+                        extra={"area": area, "year": year, "quarter": quarter, "http_status": status_code},
                     )
                     print(
-                        f"[ERROR] jp_mlit/xit001_transactions {year}Q{quarter} area={area}: {exc}",
-                        file=sys.stderr,
+                        f"[INFO] jp_mlit/xit001_transactions {year}Q{quarter} area={area}: "
+                        f"0 records / HTTP {status_code} (not yet published or empty)"
                     )
-                    raise
+                    results.append(entry)
+                else:
+                    records = payload.get("data") or []
+                    size_bytes, sha256, _ = write_json_gz(out_path, payload)
+                    entry = append_ingest_log(
+                        source="jp_mlit",
+                        dataset="xit001_transactions",
+                        partition=partition,
+                        status="success",
+                        record_count=len(records),
+                        file_path=out_path,
+                        file_size_bytes=size_bytes,
+                        sha256=sha256,
+                        duration_sec=elapsed,
+                        extra={
+                            "area": area,
+                            "year": year,
+                            "quarter": quarter,
+                            "language": language,
+                            "priceClassification": price_classification or "all",
+                        },
+                    )
+                    print(
+                        f"[OK] jp_mlit/xit001_transactions {year}Q{quarter} area={area} ({label}): "
+                        f"{len(records):,} records | {size_bytes / 1024:.1f} KB | {elapsed:.1f}s"
+                    )
+                    results.append(entry)
+            except Exception as exc:
+                elapsed = time.time() - t0
+                append_ingest_log(
+                    source="jp_mlit",
+                    dataset="xit001_transactions",
+                    partition=partition,
+                    status="error",
+                    record_count=0,
+                    file_path=None,
+                    duration_sec=elapsed,
+                    extra={"area": area, "year": year, "quarter": quarter},
+                    error=str(exc),
+                )
+                print(
+                    f"[ERROR] jp_mlit/xit001_transactions {year}Q{quarter} area={area}: {exc}",
+                    file=sys.stderr,
+                )
+                raise
 
-                if delay > 0:
-                    time.sleep(delay)
+            if delay > 0:
+                time.sleep(delay)
     return results
 
 
@@ -333,6 +353,7 @@ def run(
     start_year: int | None = None,
     end_year: int | None = None,
     quarters: tuple[int, ...] = (1, 2, 3, 4),
+    lookback_quarters: int | None = None,
     language: str = "ja",
     price_classification: str | None = None,
     force: bool = False,
@@ -346,6 +367,7 @@ def run(
     if y_start > y_end:
         raise ValueError(f"start_year ({y_start}) cannot be greater than end_year ({y_end})")
     years = list(range(y_start, y_end + 1))
+    yq_pairs = recent_year_quarters(lookback_quarters) if lookback_quarters else None
 
     client: MlitClient | None = None
     if not dry_run:
@@ -378,6 +400,7 @@ def run(
                 force=force,
                 dry_run=dry_run,
                 delay=delay,
+                year_quarter_pairs=yq_pairs,
             )
         )
     return summary
@@ -420,6 +443,12 @@ def main() -> None:
         default=[1, 2, 3, 4],
         help="Quarters to pull (default: 1 2 3 4)",
     )
+    parser.add_argument(
+        "--lookback-quarters",
+        type=int,
+        default=None,
+        help="Incremental mode: only probe the latest N quarters (e.g. 2 = current + previous quarter)",
+    )
     parser.add_argument("--language", choices=("ja", "en"), default="ja", help="API language (default: ja)")
     parser.add_argument(
         "--price-classification",
@@ -439,6 +468,7 @@ def main() -> None:
         start_year=args.start_year,
         end_year=args.end_year,
         quarters=tuple(args.quarters),
+        lookback_quarters=args.lookback_quarters,
         language=args.language,
         price_classification=args.price_classification,
         force=args.force,

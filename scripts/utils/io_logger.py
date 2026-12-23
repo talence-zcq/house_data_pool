@@ -71,30 +71,80 @@ def compute_sha256(path: Path) -> str:
     return hasher.hexdigest()
 
 
-def write_json_gz(path: Path, payload: Any) -> tuple[int, str]:
-    """Atomically write JSON payload as UTF-8 gzip file. Returns (size_bytes, sha256)."""
+def get_latest_success_sha256(
+    *,
+    source: str,
+    dataset: str,
+    match_extra: dict[str, Any] | None = None,
+) -> str | None:
+    """Return the most recent successful SHA-256 digest recorded in ingest_log.jsonl."""
+    if not INGEST_LOG_PATH.exists():
+        return None
+    latest: str | None = None
+    with INGEST_LOG_PATH.open("r", encoding="utf-8") as f:
+        for line in f:
+            line = line.strip()
+            if not line:
+                continue
+            try:
+                rec = json.loads(line)
+            except json.JSONDecodeError:
+                continue
+            if rec.get("status") != "success":
+                continue
+            if rec.get("source") != source or rec.get("dataset") != dataset:
+                continue
+            if match_extra:
+                rec_extra = rec.get("extra") or {}
+                if any(rec_extra.get(k) != v for k, v in match_extra.items()):
+                    continue
+            if rec.get("sha256"):
+                latest = str(rec["sha256"])
+    return latest
+
+
+def write_json_gz(path: Path, payload: Any, prev_sha256: str | None = None) -> tuple[int, str, bool]:
+    """Atomically write JSON payload as UTF-8 gzip file.
+
+    If `prev_sha256` matches the newly serialized content hash (computed on deterministic JSON),
+    skips writing the file and returns (size_bytes, sha256, False).
+    Otherwise writes `path` and returns (size_bytes, sha256, True).
+    """
+    serialized = json.dumps(payload, ensure_ascii=False, separators=(",", ":"), sort_keys=True).encode("utf-8")
+    content_sha = hashlib.sha256(serialized).hexdigest()
+    if prev_sha256 and content_sha == prev_sha256:
+        return len(serialized), content_sha, False
+
     path.parent.mkdir(parents=True, exist_ok=True)
     fd, tmp_name = tempfile.mkstemp(dir=path.parent, prefix=".tmp_", suffix=".json.gz")
     os.close(fd)
     tmp_path = Path(tmp_name)
     try:
-        with gzip.open(tmp_path, "wt", encoding="utf-8", compresslevel=6) as gz:
-            json.dump(payload, gz, ensure_ascii=False, separators=(",", ":"))
+        with tmp_path.open("wb") as raw_f:
+            with gzip.GzipFile(filename="", mode="wb", fileobj=raw_f, compresslevel=6, mtime=0) as gz:
+                gz.write(serialized)
         os.replace(tmp_path, path)
     except Exception:
         if tmp_path.exists():
             tmp_path.unlink(missing_ok=True)
         raise
-    return path.stat().st_size, compute_sha256(path)
+    return path.stat().st_size, content_sha, True
 
 
-def csv_bytes_to_parquet(csv_bytes: bytes, parquet_path: Path) -> tuple[int, int, str]:
+def csv_bytes_to_parquet(
+    csv_bytes: bytes,
+    parquet_path: Path,
+    prev_sha256: str | None = None,
+) -> tuple[int, int, str, bool]:
     """Convert raw CSV bytes into a lossless all-varchar ZSTD Parquet file via DuckDB.
 
-    Preserving all columns as VARCHAR in ODS avoids schema drift/parse crashes;
-    strict type casting belongs in the CDM DWD layer.
-    Returns (row_count, size_bytes, sha256).
+    Uses SHA-256 of the raw CSV payload for deterministic unchanged detection across runs.
+    Returns (row_count, size_bytes, content_sha256, written_bool).
     """
+    content_sha = hashlib.sha256(csv_bytes).hexdigest()
+    if prev_sha256 and content_sha == prev_sha256:
+        return 0, len(csv_bytes), content_sha, False
+
     parquet_path.parent.mkdir(parents=True, exist_ok=True)
     fd_csv, tmp_csv_name = tempfile.mkstemp(dir=parquet_path.parent, prefix=".tmp_", suffix=".csv")
     os.close(fd_csv)
@@ -131,7 +181,7 @@ def csv_bytes_to_parquet(csv_bytes: bytes, parquet_path: Path) -> tuple[int, int
     finally:
         tmp_csv.unlink(missing_ok=True)
 
-    return int(row_count), parquet_path.stat().st_size, compute_sha256(parquet_path)
+    return int(row_count), parquet_path.stat().st_size, content_sha, True
 
 
 def append_ingest_log(

@@ -25,6 +25,7 @@ from scripts.utils.io_logger import (
     ODS_DIR,
     append_ingest_log,
     get_http_session,
+    get_latest_success_sha256,
     load_project_env,
     today_str,
     write_json_gz,
@@ -118,7 +119,7 @@ def count_nested_records(result: Any, nested_key: str | None) -> tuple[int, int]
     return (top, leaf)
 
 
-def sync_transactions(client: UraClient, dt: str, force: bool) -> list[dict]:
+def sync_transactions(client: UraClient, dt: str, force: bool, skip_unchanged: bool = True) -> list[dict]:
     results = []
     for batch in (1, 2, 3, 4):
         out_path = ODS_DIR / "sg_ura" / "pmi_resi_transaction" / f"dt={dt}" / f"batch={batch}.json.gz"
@@ -131,8 +132,35 @@ def sync_transactions(client: UraClient, dt: str, force: bool) -> list[dict]:
         try:
             payload = client.invoke("PMI_Resi_Transaction", {"batch": batch})
             projects, txns = count_nested_records(payload.get("Result"), "transaction")
-            size_bytes, sha256 = write_json_gz(out_path, payload)
+            prev_sha = (
+                get_latest_success_sha256(
+                    source="sg_ura",
+                    dataset="pmi_resi_transaction",
+                    match_extra={"batch": batch},
+                )
+                if (skip_unchanged and not force)
+                else None
+            )
+            size_bytes, sha256, written = write_json_gz(out_path, payload, prev_sha256=prev_sha)
             elapsed = time.time() - t0
+            if not written:
+                entry = append_ingest_log(
+                    source="sg_ura",
+                    dataset="pmi_resi_transaction",
+                    partition=partition,
+                    status="unchanged",
+                    record_count=txns,
+                    file_path=None,
+                    file_size_bytes=size_bytes,
+                    sha256=sha256,
+                    duration_sec=elapsed,
+                    extra={"batch": batch, "project_count": projects},
+                )
+                print(f"[UNCHANGED] sg_ura/pmi_resi_transaction batch={batch} ({elapsed:.1f}s)")
+                results.append(entry)
+                time.sleep(0.5)
+                continue
+
             entry = append_ingest_log(
                 source="sg_ura",
                 dataset="pmi_resi_transaction",
@@ -168,7 +196,7 @@ def sync_transactions(client: UraClient, dt: str, force: bool) -> list[dict]:
     return results
 
 
-def sync_rentals(client: UraClient, dt: str, quarters: int, force: bool) -> list[dict]:
+def sync_rentals(client: UraClient, dt: str, quarters: int, force: bool, skip_unchanged: bool = True) -> list[dict]:
     results = []
     periods = recent_quarters(quarters)
     for rp in periods:
@@ -197,8 +225,35 @@ def sync_rentals(client: UraClient, dt: str, quarters: int, force: bool) -> list
                 time.sleep(0.3)
                 continue
 
-            size_bytes, sha256 = write_json_gz(out_path, payload)
+            prev_sha = (
+                get_latest_success_sha256(
+                    source="sg_ura",
+                    dataset="pmi_resi_rental",
+                    match_extra={"refPeriod": rp},
+                )
+                if (skip_unchanged and not force)
+                else None
+            )
+            size_bytes, sha256, written = write_json_gz(out_path, payload, prev_sha256=prev_sha)
             elapsed = time.time() - t0
+            if not written:
+                entry = append_ingest_log(
+                    source="sg_ura",
+                    dataset="pmi_resi_rental",
+                    partition=partition,
+                    status="unchanged",
+                    record_count=rentals,
+                    file_path=None,
+                    file_size_bytes=size_bytes,
+                    sha256=sha256,
+                    duration_sec=elapsed,
+                    extra={"refPeriod": rp, "project_count": projects},
+                )
+                print(f"[UNCHANGED] sg_ura/pmi_resi_rental refPeriod={rp} ({elapsed:.1f}s)")
+                results.append(entry)
+                time.sleep(0.5)
+                continue
+
             entry = append_ingest_log(
                 source="sg_ura",
                 dataset="pmi_resi_rental",
@@ -241,6 +296,7 @@ def sync_single_service(
     nested_key: str | None,
     dt: str,
     force: bool,
+    skip_unchanged: bool = True,
 ) -> dict | None:
     out_path = ODS_DIR / "sg_ura" / dataset / f"dt={dt}" / "raw.json.gz"
     partition = f"dt={dt}"
@@ -252,8 +308,29 @@ def sync_single_service(
     try:
         payload = client.invoke(service)
         top_count, leaf_count = count_nested_records(payload.get("Result"), nested_key)
-        size_bytes, sha256 = write_json_gz(out_path, payload)
+        prev_sha = (
+            get_latest_success_sha256(source="sg_ura", dataset=dataset)
+            if (skip_unchanged and not force)
+            else None
+        )
+        size_bytes, sha256, written = write_json_gz(out_path, payload, prev_sha256=prev_sha)
         elapsed = time.time() - t0
+        if not written:
+            entry = append_ingest_log(
+                source="sg_ura",
+                dataset=dataset,
+                partition=partition,
+                status="unchanged",
+                record_count=leaf_count,
+                file_path=None,
+                file_size_bytes=size_bytes,
+                sha256=sha256,
+                duration_sec=elapsed,
+                extra={"top_level_count": top_count},
+            )
+            print(f"[UNCHANGED] sg_ura/{dataset} ({elapsed:.1f}s)")
+            return entry
+
         entry = append_ingest_log(
             source="sg_ura",
             dataset=dataset,
@@ -292,6 +369,7 @@ def run(
     datasets: tuple[str, ...] = ALL_DATASETS,
     rental_quarters: int = 12,
     force: bool = False,
+    skip_unchanged: bool = True,
 ) -> list[dict]:
     load_project_env()
     access_key = os.getenv("URA_ACCESS_KEY", "").strip()
@@ -305,15 +383,19 @@ def run(
 
     summary: list[dict] = []
     if "pmi_resi_transaction" in datasets:
-        summary.extend(sync_transactions(client, dt, force))
+        summary.extend(sync_transactions(client, dt, force, skip_unchanged=skip_unchanged))
     if "pmi_resi_rental" in datasets:
-        summary.extend(sync_rentals(client, dt, rental_quarters, force))
+        summary.extend(sync_rentals(client, dt, rental_quarters, force, skip_unchanged=skip_unchanged))
     if "pmi_resi_rental_median" in datasets:
-        res = sync_single_service(client, "pmi_resi_rental_median", "PMI_Resi_Rental_Median", "rentalMedian", dt, force)
+        res = sync_single_service(
+            client, "pmi_resi_rental_median", "PMI_Resi_Rental_Median", "rentalMedian", dt, force, skip_unchanged=skip_unchanged
+        )
         if res:
             summary.append(res)
     if "pmi_resi_pipeline" in datasets:
-        res = sync_single_service(client, "pmi_resi_pipeline", "PMI_Resi_Pipeline", None, dt, force)
+        res = sync_single_service(
+            client, "pmi_resi_pipeline", "PMI_Resi_Pipeline", None, dt, force, skip_unchanged=skip_unchanged
+        )
         if res:
             summary.append(res)
     return summary

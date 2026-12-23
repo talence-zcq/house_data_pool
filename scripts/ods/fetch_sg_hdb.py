@@ -17,6 +17,7 @@ from scripts.utils.io_logger import (
     append_ingest_log,
     csv_bytes_to_parquet,
     get_http_session,
+    get_latest_success_sha256,
     today_str,
 )
 
@@ -59,7 +60,7 @@ def download_hdb_csv_bytes(dataset_id: str = HDB_DATASET_ID, timeout_sec: int = 
     return csv_resp.content
 
 
-def run(dt: str, force: bool = False) -> dict:
+def run(dt: str, force: bool = False, skip_unchanged: bool = True) -> dict:
     """Fetch HDB resale dataset and persist as lossless Parquet in ODS."""
     out_path = ODS_DIR / "sg_hdb" / "resale_flat_prices" / f"dt={dt}" / "raw.parquet"
     partition = f"dt={dt}"
@@ -72,8 +73,31 @@ def run(dt: str, force: bool = False) -> dict:
     try:
         print(f"[INFO] Downloading sg_hdb/resale_flat_prices ({HDB_DATASET_ID}) ...")
         csv_bytes = download_hdb_csv_bytes(HDB_DATASET_ID)
-        row_count, size_bytes, sha256 = csv_bytes_to_parquet(csv_bytes, out_path)
+        prev_sha = (
+            get_latest_success_sha256(source="sg_hdb", dataset="resale_flat_prices")
+            if (skip_unchanged and not force)
+            else None
+        )
+        row_count, size_bytes, sha256, written = csv_bytes_to_parquet(
+            csv_bytes, out_path, prev_sha256=prev_sha
+        )
         elapsed = time.time() - t0
+        if not written:
+            entry = append_ingest_log(
+                source="sg_hdb",
+                dataset="resale_flat_prices",
+                partition=partition,
+                status="unchanged",
+                record_count=0,
+                file_path=None,
+                file_size_bytes=size_bytes,
+                sha256=sha256,
+                duration_sec=elapsed,
+                extra={"dataset_id": HDB_DATASET_ID},
+            )
+            print(f"[UNCHANGED] sg_hdb/resale_flat_prices: SHA-256 matches previous snapshot ({elapsed:.1f}s)")
+            return entry
+
         entry = append_ingest_log(
             source="sg_hdb",
             dataset="resale_flat_prices",

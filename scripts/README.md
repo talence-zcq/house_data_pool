@@ -19,6 +19,8 @@ scripts/
 │       ├── 10_dim.sql           # [已上线] dim_fx_rate / dim_geo_area / dim_sg_property (新加坡统一房屋大维表)
 │       ├── 20_dwd_sg.sql        # [已上线] 新加坡 5 张精表 + dwd_global_resi_txn 跨国统一交易视图
 │       └── 30_dws_sg.sql        # [已上线] 公寓真实租售比榜 / 28邮区供需压力 / 26市镇组屋月度趋势
+├── pipeline/
+│   └── run_sg_weekly.py         # [已上线] 周更增量流水线：SHA-256去重ODS → 有更新重算CDM → 导出周报JSON指标
 ├── utils/
 │   └── io_logger.py             # [已上线] 原子落盘、DuckDB CSV→Parquet、SHA256 与 ingest_log.jsonl 审计
 seeds/
