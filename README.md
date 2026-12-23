@@ -30,6 +30,7 @@
 | [03. 数据源接入与注册避坑手册](docs/03-data-sources-and-onboarding.md) | 新加坡 URA / HDB 与日本 MLIT 接口规格、免费 Key 注册实操避坑（403/验证码/校验规则）与商用署名条款 |
 | [04. CDM 建模蓝图与变现出口](docs/04-cdm-modeling-blueprint.md) | 跨国统一 DIM/DWD/DWS 设计、日本“轨交+防坑”与新加坡“真实租售比”核心指标、公众号选题与 ADS 交付 |
 | [05. 搭建日志与避坑经验库](docs/05-operations-and-lessons-learned.md) | 里程碑推进记录、真实踩坑复盘清单与持续维护规范 |
+| [06. 新加坡地理分布与房价划分指南](docs/06-singapore-geography-and-pricing-guide.md) | 国内一线城市类比视角的新加坡方位地图、CCR/RCR/OCR 三环、5 大板块、28 邮区与 4 大定价维度 |
 
 ---
 
