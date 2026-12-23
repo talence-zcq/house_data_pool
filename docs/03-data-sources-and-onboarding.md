@@ -8,14 +8,16 @@
 
 * **官方平台**：https://data.gov.sg
 * **核心数据集**：`Resale flat prices based on registration date from Jan-2017 onwards`
-* **Resource ID**：`d_8b84c4ee58e3cfc0ece0d773c8ca6abc`
+* **Dataset ID**：`d_8b84c4ee58e3cfc0ece0d773c8ca6abc`
 * **鉴权方式**：公开免费，免 API Key 直接请求
-* **API 拉取示例**：
+* **推荐全量拉取方式（实测 7.5 秒拉完 24.7 万行）**：使用 `data.gov.sg` v1 异步下载接口（比 `datastore_search` 翻页快得多且不易触发限流）：
   ```text
-  GET https://data.gov.sg/api/action/datastore_search?resource_id=d_8b84c4ee58e3cfc0ece0d773c8ca6abc&limit=10000&offset=0
+  1. GET https://api-open.data.gov.sg/v1/public/api/datasets/d_8b84c4ee58e3cfc0ece0d773c8ca6abc/initiate-download
+  2. GET https://api-open.data.gov.sg/v1/public/api/datasets/d_8b84c4ee58e3cfc0ece0d773c8ca6abc/poll-download
+  3. 下载返回的 data.url 完整 CSV → 用 DuckDB 转为 all_varchar=true 的 ZSTD Parquet 落盘 ODS
   ```
-* **历史补齐建议**：官网还提供 1990~2016 年按时间段切分的历史 CSV，可一次性手动下载放进 `data/ods/sg_hdb/historical_csv/` 做冷存档；2017 至今走 API 增量拉取。
-* **主要字段**：`month`、`town`、`flat_type`、`block`、`street_name`、`storey_range`、`floor_area_sqm`、`flat_model`、`lease_commence_date`、`remaining_lease`、`resale_price`。
+* **历史补齐建议**：官网还提供 1990~2016 年按时间段切分的历史 CSV，可一次性手动下载放进 `data/ods/sg_hdb/historical_csv/` 做冷存档；2017 至今走 `scripts/ods/fetch_sg_hdb.py` 增量覆盖快照。
+* **实测字段（11 个原始列，时间范围 `2017-01 ~ 2026-12`）**：`month`、`town`、`flat_type`、`block`、`street_name`、`storey_range`、`floor_area_sqm`、`flat_model`、`lease_commence_date`、`remaining_lease`、`resale_price`。
 * **商用条款**：**Singapore Open Data Licence v1.0**（允许商用、修改与分发，需注明来源）。
 
 ---
@@ -42,24 +44,25 @@
 | `Enter Captcha` | 左侧 5 位图形验证码 | 如验证码一直转圈不加载，刷新页面或切换网络节点 |
 | 协议勾选 | 勾选同意 `Open Data Licence` 与 `API` 条款 | 必选 |
 
-### 2.2 双步鉴权与接口调用机制
-URA 的核心调用流程分为两步（**不要把 `AccessKey` 直接当 `Token` 传，否则会报 403**）：
+### 2.2 双步鉴权与接口调用机制（2026-12 实测确认 `v1` 路径）
+URA 的核心调用流程分为两步（**不要把 `AccessKey` 直接当 `Token` 传；且旧版 `www.ura.gov.sg/uraDataService/insertNewToken.action` 已实测返回 404**）：
 
 1. **换取当日 Token**（每日有效）：
-   * 端点：`https://eservice.ura.gov.sg/uraDataService/insertNewToken/v1` 或官方邮件 PDF 手册指定的 `insertNewToken.action` 地址（实际以注册邮件附带的最新版 User Manual 为准）。
-   * Request Header：`AccessKey: <URA_ACCESS_KEY>`
+   * 现行有效端点：`GET https://eservice.ura.gov.sg/uraDataService/insertNewToken/v1`
+   * Request Header：`AccessKey: <URA_ACCESS_KEY>`（建议携带常规浏览器 `User-Agent`）
+   * 响应示例：`{"Status":"Success","Message":"","Result":"<daily_token>"}`
 2. **调用业务数据服务**：
-   * 端点：`invokeUraDS?service=<Service_Name>&...`
+   * 现行有效端点：`GET https://eservice.ura.gov.sg/uraDataService/invokeUraDS/v1?service=<Service_Name>&...`
    * Request Header：同时携带 `AccessKey` 与当日获取的 `Token`。
 
-### 2.3 Phase 1 重点拉取的 4 张底表
+### 2.3 Phase 1 重点拉取的 4 张底表与实测 Schema
 
-| `service` 参数 | 数据内容 | 关键请求参数 | 官方更新节奏 |
-| :--- | :--- | :--- | :--- |
-| `PMI_Resi_Transaction` | 私宅真实成交记录（滚动近 3~5 年） | 循环 `batch=1, 2, 3, 4` | 每周二、周五晚 |
-| `PMI_Resi_Rental` | 私宅真实租赁合约（报税口径） | 按季度传 `refPeriod`（如 `26q3`） | 每月 15 日晚 |
-| `PMI_Resi_Rental_Median` | 各私宅项目租金中位数 | 无分批 | 每季度 |
-| `PMI_Resi_Pipeline` | 未来在建/待售新盘供应管线 | 无分批 | 每季度 |
+| `service` 参数 | 实测规模（2026-12-23） | 关键请求参数 | 官方更新节奏 | 实测顶层 / 嵌套字段要点 |
+| :--- | :--- | :--- | :--- | :--- |
+| `PMI_Resi_Transaction` | 2,950 项目 / **129,636** 笔成交（滚动 5 年 `2021-12 ~ 2026-12`） | 循环 `batch=1, 2, 3, 4` | 每周二、周五晚 | 顶层：`x, y` (SVY21坐标), `project, street, marketSegment, transaction[]`<br>嵌套：`area`(单位 sqm), `floorRange, noOfUnits, contractDate`(`MMYY`), `typeOfSale`(`1`新盘/`2`转售/`3`二手), `price`(SGD), `propertyType, district, typeOfArea, tenure` |
+| `PMI_Resi_Rental` | 12 季度（`24q1~26q4`）共 **268,823** 笔租约 | 按季度传 `refPeriod`（小写 `yyQq`，如 `26q4`） | 每月 15 日晚 | 顶层：`x, y, project, street, rental[]`<br>嵌套：`areaSqm`(区间串), `areaSqft`(区间串), `leaseDate`(`MMYY`), `propertyType, district, noOfBedRoom`(注意大小写，可为 `'NA'`), `rent`(整数 SGD/月) |
+| `PMI_Resi_Rental_Median` | 937 项目 / **7,220** 条季度中位数 | 无分批 | 每季度 | 顶层：`x, y, project, street, rentalMedian[]`<br>嵌套：`refPeriod`(`YYYYQn`), `psf25, median, psf75, district` |
+| `PMI_Resi_Pipeline` | **83** 个在建/待售管线项目 | 无分批 | 每季度 | 扁平字段：`project, street, district, developerName, expectedTOPYear, totalUnits, noOfCondo, noOfApartment, noOfTerrace, noOfSemiDetached, noOfDetachedHouse` |
 
 ### 2.4 商用署名义务（Singapore Open Data Licence v1.0）
 对外发布文章或商业化交付数据时，必须在显眼位置附带来源声明：
