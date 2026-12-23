@@ -21,6 +21,8 @@ scripts/
 │       └── 30_dws_sg.sql        # [已上线] 公寓真实租售比榜 / 28邮区供需压力 / 26市镇组屋月度趋势
 ├── pipeline/
 │   └── run_sg_weekly.py         # [已上线] 周更增量流水线：SHA-256去重ODS → 有更新重算CDM → 导出周报JSON指标
+├── viz/
+│   └── generate_sg_video_report.py # [已上线] 基于 DuckDB CDM 一键渲染 1080p 新加坡房价与性价比动态视频报告 (MP4 + 中文旁白)
 ├── utils/
 │   └── io_logger.py             # [已上线] 原子落盘、DuckDB CSV→Parquet、SHA256 与 ingest_log.jsonl 审计
 seeds/
