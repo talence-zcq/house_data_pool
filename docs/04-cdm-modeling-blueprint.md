@@ -1,63 +1,90 @@
-# 04. CDM 建模蓝图与变现出口
+# 04. CDM 建模蓝图与双语治理规范（定稿版）
 
-本数仓遵循标准 **OneData 分层思想（ODS → CDM[DIM/DWD/DWS] → ADS）**。平时只打磨高复用的 `CDM` 核心资产层，待有明确付费需求或固定公众号栏目时，再基于 `CDM` 快速衍生 `ADS`。
-
----
-
-## 1. 公共维度层（DIM）— 核心护城河
-
-| 表名 | 粒度 | 核心字段 | 治理价值 |
-| :--- | :--- | :--- | :--- |
-| `dim_date` | 自然日 | `date_key`, `year`, `quarter`, `month`, `is_quarter_end` | 跨国统一时间轴，方便做同比/环比与周期分析 |
-| `dim_sg_project` | 新加坡私宅项目 | `project_key`, `project_name`, `street`, `district_code`, `market_segment` (CCR/RCR/OCR), `tenure_type` (Freehold/99yr/999yr), `completion_year`, `x_svy21`, `y_svy21` | 打通 URA 成交表、租金表与供应管线表的**统一项目主数据**，解决跨表名称不一致问题 |
-| `dim_sg_hdb_block` | HDB 组屋楼栋 | `block_key`, `town`, `block`, `street_name`, `lease_commence_year` | 追踪同镇/同楼栋历史成交曲线与屋契衰减影响 |
-| `dim_jp_city` | 日本市区町村 | `city_code` (5位), `prefecture_code`, `prefecture_name_ja/zh`, `city_name_ja/zh`, `metro_area` (东京23区/大阪市等) | 源自 `XIT002`，补充中文译名与华人常用片区标签（如“都心五区”） |
-| `dim_jp_station` | 日本轨交车站 | `station_key`, `station_name_ja/zh`, `city_code`, `daily_passengers` (Phase 2) | 关联最近车站步行圈，支撑“车站抗跌评分” |
+本数仓遵循 **OneData 分层 + 星型反范式建模** 原则，核心设计思想为：
+* **维表反范式收口**：每个国家只建 **1 张核心房屋大维表**（如 `dim_sg_property`、`dim_jp_property`），避免雪花模型多层 Join；
+* **事实表“下分上合”**：底层分国保留精表（完整保留本国特色字段，供单国深度分析与单独售卖），上层通过 `UNION ALL` 构建跨国统一交易视图 **`dwd_global_resi_txn`**；
+* **双语共存、码表驱动**：保留所有官方原始英文/日文列用于主键与血缘核验，同时通过 Git 托管的 `seeds/` 静态字典与 SQL 规则生成 `_zh` 中文列（零 LLM 成本、零幻觉、防楼盘名土味机翻）。
 
 ---
 
-## 2. 明细事实层（DWD）— 对外售卖的标准数据集
+## 1. 四大主题域与星型架构图
 
-> **血缘规范**：所有 DWD 表必须统一保留 `ods_source`、`ods_file_path`、`ingest_dt`、`record_hash` 四个审计字段，支持精准去重与溯源核验。
-
-### 新加坡核心事实表
-1. **`dwd_sg_private_txn`（私宅成交明细）**
-   * 来源：`sg_ura/pmi_resi_transaction` 嵌套 JSON 打平 + 跨批次去重。
-   * 核心字段：`project_key`, `contract_date`, `sale_type` (新盘/转售/二手), `property_type` (Condo/Apt/Landed), `area_sqm`, `area_sqft`, `price_sgd`, `psf_sgd`, `psm_sgd`, `floor_range`, `tenure`, `market_segment`。
-2. **`dwd_sg_private_rental`（私宅真实租赁合约明细）**
-   * 来源：`sg_ura/pmi_resi_rental` 打平。
-   * 核心字段：`project_key`, `lease_commence_month`, `no_of_bedroom`, `area_sqft_range`, `monthly_rent_sgd`, `rent_psf_sgd`。
-3. **`dwd_sg_hdb_resale`（HDB 组屋二手成交明细）**
-   * 来源：`sg_hdb/resale_flat_prices` + 历史冷存档合并标准化。
-   * 核心字段：`block_key`, `txn_month`, `flat_type`, `flat_model`, `storey_min`, `storey_max`, `floor_area_sqm`, `remaining_lease_months`, `resale_price_sgd`, `psm_sgd`。
-
-### 日本核心事实表
-4. **`dwd_jp_real_estate_txn`（日本不动产真实交易/成约明细）**
-   * 来源：`jp_mlit/xit001_transactions`。
-   * 核心字段：`price_classification` (交易/成约), `txn_year`, `txn_quarter`, `city_code`, `district_name`, `nearest_station`, `walk_minutes`, `property_type` (中古マンション/宅地与建物等), `trade_price_jpy`, `area_sqm`, `unit_price_jpy_sqm`, `building_year`, `building_age_at_txn`, `is_new_quake_std` (是否1981后新耐震), `structure`, `floor_plan`, `use_zone` (用途地域)。
-
----
-
-## 3. 轻度汇总与信号层（DWS）— 支撑公众号与快速定制
-
-| 表名 | 核心衍生指标 | 直接服务的场景 |
-| :--- | :--- | :--- |
-| `dws_sg_condo_yield_monthly` | 按项目/区域/地契类型聚合：近 6 月成交中位尺价 vs 近 6 月真实月租中位尺价 → **静态毛租售比（Gross Rental Yield %）** | 新加坡公寓真实租金回报排行榜（公众号爆款 + 高净值选筹） |
-| `dws_sg_pipeline_supply_pressure` | 按行政区（District）汇总未来待完工单元数 vs 过去 12 个月消化量 → **未来供应冲击比** | 识别“未来 2 年新盘扎堆压制租金”的片区 |
-| `dws_jp_station_price_quarter` | 按车站 × 步行圈（≤5分 / 6~10分 / >10分）× 房龄段汇总：成交量、平米单价、环比/同比增速 | 东京 23 区 / 大阪市轨交抗跌榜、戳穿中介“高回报老破小”话术 |
-| `dws_jp_age_depreciation_curve` | 按区域 × 房龄每 5 年分桶计算真实成交单价衰减斜率 | 量化日本公寓“多少年房龄后跌不动”的性价比拐点 |
-| `dws_weekly_anomaly_signals` | **异动信号池**：单笔超高/超低尺价成交、片区租金跳涨/骤降、热门公寓成交量异常放大 | 每周自动喂给可视化脚本与 LLM，半自动产出公众号初稿 |
+```text
+[seeds/ 中英双语静态字典] (28邮区 / 26市镇 / 跨国物业分类 / 枚举 / 热门盘译名 / 汇率)
+            │
+            ▼
+┌────────────────────────────┐      ┌──────────────┐   ┌─────────────┐
+│      dim_sg_property       │      │ dim_geo_area │   │ dim_fx_rate │
+│ (新加坡唯一房屋大维表:       │      │ (跨国区域维表) │   │ (汇率基准表) │
+│  私宅项目 + HDB楼栋反范式打宽)│      └──────┬───────┘   └──────┬──────┘
+└─────────────┬──────────────┘             │                   │
+              │ property_key               │ geo_key           │ currency_code
+   ┌──────────┼──────────┬─────────┐       ▼                   │
+   ▼          ▼          ▼         ▼  [dwd_sg_supply_pipeline] │
+[dwd_sg_   [dwd_sg_   [dwd_sg_  [dwd_sg_rental_median_official]│
+ private_   private_   hdb_                                    │
+ txn]       rental]    resale]                                 │
+   │          │          │                                     │
+   ├──────────┴──────────┼─────────────────────────────────────┘
+   │                     ▼
+   │          [dwd_global_resi_txn]  ← 跨国统一交易视图（16公共列 + 人民币平米单价）
+   │                                   (日本 dwd_jp_real_estate_txn 就绪后一行 UNION ALL 并入)
+   ▼
+[DWS 核心业务汇总层]
+  ├─ dws_sg_property_yield_12m      (全岛公寓近12月真实毛租售比榜 + 官方租金中位数对账)
+  ├─ dws_sg_district_supply_demand  (28邮区供销比与未来4.1万套供应冲击预警)
+  └─ dws_sg_hdb_town_monthly        (26市镇组屋单价走势与百万组屋占比)
+```
 
 ---
 
-## 4. 变现双出口设计
+## 2. 分层表结构与实测规模（2026-12-23 新加坡首轮实测）
 
-### 出口 A：公众号固定栏目（获客 + 需求验证）
-* **新加坡栏目**：《新加坡真实租售比红黑榜：哪些热门公寓租金已经跑赢 4%？》《本月新加坡私宅成交异动复盘：核心区 CCR vs 郊区 OCR 谁更抗跌？》
-* **日本栏目**：《东京 23 区地铁沿线真实成交单价拆解：步行 5 分钟与 15 分钟差价有多大？》《大阪中古公寓房龄折旧真相：买 15 年还是 30 年最划算？》
-* **引流转化**：文末提供“完整中文清洗数据集样本 / 定制片区与项目监测”联系入口，用真实私信反馈指导后续字段扩充。
+### 2.1 DIM 公共维度层 (`scripts/cdm/sql/10_dim.sql`)
+| 表名 | 实测行数 | 粒度 / 主键 | 核心描述与治理要点 |
+| :--- | ---: | :--- | :--- |
+| `dim_sg_property` | **15,487** | `property_key`<br>(`SG_URA_xxx` / `SG_HDB_xxx`) | 统一收录 URA 私宅项目（`PROJECT` 粒度）与 HDB 组屋楼栋（`BLOCK` 粒度）；反范式冗余中英文邮区/市镇、`CCR/RCR/OCR`、物业大类/细类、地契类型与起始年、SVY21 坐标，并打标 `is_generic_placeholder` 隔离 `LANDED HOUSING DEVELOPMENT` 等通用占位名 |
+| `dim_geo_area` | **54** | `geo_key` | 新加坡 28 邮区 + 26 HDB 市镇（未来并入日本市区町村），专门服务邮区级管线关联与跨国片区对比 |
+| `dim_fx_rate` | **4** | `currency_code` | 新币 / 日元 / 美元 → 人民币参考汇率，支撑跨国统一人民币单价折算 |
+| `dim_jp_property` | *待日本入库* | `property_key` | 规划与新加坡同构：每国 1 张反范式房屋/地段大维表，冗余都道府县、市区町村、最近车站与用途地域中文标签 |
 
-### 出口 B：未来按需开发的 ADS 定制交付（三档客单价）
-1. **轻定制（标准化数据包）**：按月/按季度导出指定城市、片区或房型的中文标准 Parquet / Excel 清洗明细表。
-2. **中定制（商机与异动订阅）**：为海外置业中介、托管团队或投资客配置微信/飞书推送，命中关注公寓的新成交或低价异常时自动提醒。
-3. **重定制（专题选筹报告 / 轻量 BI 看板）**：基于 Metabase / 飞书多维表格搭建专属选筹看板，叠加片区租售比、供应管线与历史保值率，按项目或按年收费。
+### 2.2 DWD 明细事实层 (`scripts/cdm/sql/20_dwd_sg.sql`)
+> 所有 DWD 表均按 `record_hash` 跨历史快照去重（保留最新 `ingest_dt`），并携带 `ods_source`、`ods_file_path`、`ingest_dt`、`record_hash` 审计列。
+
+| 表名 | 实测行数 | 关键清洗与衍生字段 |
+| :--- | ---: | :--- |
+| `dwd_sg_private_txn` | **129,636** | 解析 `MMYY` 日期、拆 `floor_min/max`（清洗 9.4% `'-'`）、换算 `area_sqft` / `psf_sgd` / `psm_sgd` / `price_cny` / `unit_price_cny_sqm`、解析地契类型（永久/999年/99年/60年）与起始年 |
+| `dwd_sg_private_rental` | **268,823** | 清洗 `noOfBedRoom` 中的 `'NA'/'None'/'00'` 为可空整数、解析面积区间串为 `area_sqft_min/max/mid`、推算 `est_rent_psf_sgd` |
+| `dwd_sg_hdb_resale` | **247,486** | 解析剩余屋契为整数月/年及中文描述、打标 `is_million_dollar_hdb`（≥100 万新币）、换算人民币单价 |
+| `dwd_sg_rental_median_official` | **7,182** | URA 官方季度租金中位数（`psf25/median/psf75`），专用于自算租售比交叉对账 |
+| `dwd_sg_supply_pipeline` | **83** | 合计未来 41,259 套供应，按 `geo_key`（邮区）关联而非项目名 |
+| **`dwd_global_resi_txn`** *(View)* | **377,122** | 跨国统一 16 列标准视图（含统一 `price_cny`、`unit_price_cny_sqm` 与 `ext_attrs_json`），日本线就绪后一行 `UNION ALL` 接入 |
+
+### 2.3 DWS 业务汇总层 (`scripts/cdm/sql/30_dws_sg.sql`)
+| 表名 | 实测行数 | 核心指标与业务价值 |
+| :--- | ---: | :--- |
+| **`dws_sg_property_yield_12m`** | **1,688** | 过滤通用占位名与有地住宅，用「近 12 月中位月租尺价 × 12 ÷ 近 12 月中位成交尺价」计算真实毛租售比 `gross_yield_pct`，并附 URA 官方对账租售比 `official_check_yield_pct`（857 个活跃公寓对账相关系数 **`r = 0.9832`**，中位误差仅 **`2.12%`**） |
+| **`dws_sg_district_supply_demand`** | **28** | 28 邮区近 12 月成交/新盘/二手/租约/中位尺价/区域租售比 + 未来供应管线套数与**供销比（年）** |
+| **`dws_sg_hdb_town_monthly`** | **3,117** | 26 市镇 × 月度成交量、百万组屋套数及占比、中位价与剩余屋契趋势 |
+
+---
+
+## 3. 中文化三层治理规则（已落地于 `seeds/`）
+
+1. **有限枚举与固定地名 → `seeds/*.csv` 100% 静态精准映射**：
+   * `seeds/dict_sg_district.csv`（28 邮区中英+地标）、`seeds/dict_sg_town.csv`（26 市镇）、`seeds/dict_property_type.csv`（跨国物业大类/细类）、`seeds/dict_sg_enum.csv`（片区/交易类型/房型）。
+2. **结构化模式字段 → DuckDB SQL 正则解析**：
+   * 地契（`Freehold` / `99 yrs` / `60 yrs`）、HDB 剩余屋契（`'61 years 04 months'` → `'61年4个月'`）、日期（`MMYY` → `YYYY-MM`）。
+3. **专有名词与楼盘名 → 保留原名为主 + 头部热盘配译名**：
+   * 绝不把 3,000 个新加坡楼盘硬机翻成中文；通过 `seeds/dict_sg_hot_projects.csv` 仅给华人圈头部热盘补充业内公认中文名（如 `MARINA ONE RESIDENCES（滨海盛景豪苑）`）。
+
+---
+
+## 4. 变现双出口（公众号引流 + 按需 ADS 交付）
+
+* **公众号常驻数据栏目**：
+  * 《新加坡高流动公寓真实租售比排行榜》（附 60 年短地契避坑标注 & 官方对账校验）；
+  * 《新加坡百万组屋月报：女皇镇与大巴窑占比突破三成》；
+  * 《新加坡 28 邮区未来供应压力预警：哪些片区供销比已超 6 年？》；
+  * *（日本入库后）* 《同样花 300 万人民币，在新加坡 vs 东京 23 区能买到什么房？》。
+* **未来 ADS 三档按需交付**：轻定制（月度中文 Parquet/Excel 清洗包）→ 中定制（特定邮区/楼盘异动 Webhook 推送）→ 重定制（Metabase / 飞书多维表格专属选筹看板）。

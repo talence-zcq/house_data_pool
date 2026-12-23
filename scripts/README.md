@@ -14,10 +14,20 @@ scripts/
 │   ├── sync_all.py              # [已上线] 跨国统一 ODS 同步入口（新加坡 + 日本）
 │   └── inspect_ods.py           # [已上线] 用 DuckDB 与 gzip 检查本地 ODS（SG + JP）行数、时间覆盖与字段样例
 ├── cdm/
-│   ├── build_cdm.py             # [待开发] 驱动 DuckDB 执行 DIM/DWD/DWS 建表与质检
-│   └── sql/                     # [待开发] 分层 SQL 模型文件
-└── utils/
-    └── io_logger.py             # [已上线] 原子落盘、DuckDB CSV→Parquet、SHA256 与 ingest_log.jsonl 审计
+│   ├── build_cdm.py             # [已上线] 驱动 DuckDB 构建 DIM/DWD/DWS、执行 PK/FK/官方对账质检并导出 Parquet
+│   └── sql/
+│       ├── 10_dim.sql           # [已上线] dim_fx_rate / dim_geo_area / dim_sg_property (新加坡统一房屋大维表)
+│       ├── 20_dwd_sg.sql        # [已上线] 新加坡 5 张精表 + dwd_global_resi_txn 跨国统一交易视图
+│       └── 30_dws_sg.sql        # [已上线] 公寓真实租售比榜 / 28邮区供需压力 / 26市镇组屋月度趋势
+├── utils/
+│   └── io_logger.py             # [已上线] 原子落盘、DuckDB CSV→Parquet、SHA256 与 ingest_log.jsonl 审计
+seeds/
+├── dict_sg_district.csv         # 新加坡 28 邮区中英对照与地标标签
+├── dict_sg_town.csv             # 新加坡 26 HDB 市镇中英对照
+├── dict_property_type.csv       # 跨国物业大类/细类统一映射（含 SG + JP）
+├── dict_sg_enum.csv             # 片区/交易类型/面积/组屋房型枚举翻译
+├── dict_sg_hot_projects.csv     # 头部热门新加坡公寓公认中文名
+└── dim_fx_rate.csv              # 跨国汇率基准表
 tests/
 └── test_ods_jp_mlit.py          # [已上线] 日本 MLIT 采集器单元测试（含 raw gzip / 404 空分区 / 幂等跳过校验）
 ```
@@ -41,10 +51,13 @@ py -3.11 -m venv .venv
 # 5. 一键同步新加坡 + 日本
 .\.venv\Scripts\python.exe -m scripts.ods.sync_all --countries sg jp
 
-# 6. 校验落盘数据行数、时间范围、Schema 样例与审计日志
+# 6. 校验 ODS 落盘数据行数、时间范围、Schema 样例与审计日志
 .\.venv\Scripts\python.exe -m scripts.ods.inspect_ods
 
-# 7. 运行本地单元测试
+# 7. 构建 DuckDB CDM 数仓（DIM + DWD + DWS + 质检对账 + 导出标准 Parquet）
+.\.venv\Scripts\python.exe -m scripts.cdm.build_cdm --export-parquet
+
+# 8. 运行本地单元测试
 .\.venv\Scripts\python.exe -m unittest discover -s tests -v
 ```
 

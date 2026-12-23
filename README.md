@@ -39,10 +39,10 @@
 - [x] **Phase 1.1：新加坡 URA AccessKey 注册完成** — 完成官方表单注册并本地安全归档至 `.env`
 - [x] **Phase 1.2：建立工程知识经验库** — 沉淀全套设计文档、避坑记录与项目脚手架至本仓库
 - [x] **Phase 1.3：新加坡 ODS 采集跑通（HDB + URA）** — 上线 `scripts/ods/` 采集与巡检工具，首次实测落盘 65.3 万+ 条官方记录（HDB 24.7 万 + URA 成交 12.9 万 + URA 租约 26.8 万 + 租金中位数与供应管线）
-- [x] **Phase 1.4a：日本 MLIT ODS 采集脚本与单测就绪** — 完成 `fetch_jp_mlit.py`、`sync_all.py`、巡检扩展、个人申 Key 模板与单元测试（待 `MLIT_API_KEY` 审批邮件到达后一键实测落盘）
-- [ ] **Phase 1.4b：日本 MLIT 实测全量落盘** — 提交申请拿到 `MLIT_API_KEY` 填入 `.env`，拉取东京/大阪近 5 年 `XIT002` + `XIT001` 数据
-- [ ] **Phase 2：CDM 层 DuckDB 建模** — 搭建 `DIM / DWD / DWS` 核心表，跑出新加坡真实租售比榜 & 东京/大阪轨交抗跌榜
-- [ ] **Phase 3：公众号内容闭环与定时调度** — 基于 `DWS` 异动表半自动生成图表与选题初稿，接入周期调度与云端对象存储备份
+- [x] **Phase 1.4a：日本 MLIT ODS 采集脚本与单测就绪** — 完成 `fetch_jp_mlit.py`、`sync_all.py`、巡检扩展、个人申 Key 提交与单元测试
+- [x] **Phase 2.1：新加坡 CDM 层 DuckDB 建模跑通** — 上线 `seeds/` 双语字典与 `scripts/cdm/`（`dim_sg_property` 1.54 万标的、`dwd_global_resi_txn` 37.7 万笔交易、`dws_sg_property_yield_12m` 真实租售比榜，官方对账 `r=0.9832`，14 秒完成全库构建与 Parquet 导出）
+- [ ] **Phase 2.2：日本 MLIT 实测落盘与 CDM 并入** — 待 `MLIT_API_KEY` 审批邮件到达后拉取东京/大阪近 5 年数据，构建 `dim_jp_property` / `dwd_jp_real_estate_txn` 并一键并入 `dwd_global_resi_txn`
+- [ ] **Phase 3：增量无人值守调度与公众号自动化素材流** — 补齐 SHA-256 无变更跳过、Webhook 告警与 3 条定时任务，基于 `DWS` 半自动产出公众号图表与选题初稿
 - [ ] **Phase 4：横扩新国家与 ADS 商业化** — 扩展英国（HM Land Registry PPD × EPC）与美国纽约（NYC Open Data），按需承接定制 ADS
 
 ---

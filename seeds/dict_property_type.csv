@@ -1,0 +1,21 @@
+source_group,raw_type,asset_category_zh,asset_subtype_zh,is_landed
+sg_ura_txn,Condominium,公寓,私人共管公寓(Condo),false
+sg_ura_txn,Apartment,公寓,私人公寓(Apartment),false
+sg_ura_txn,Executive Condominium,公寓,执行共管公寓(EC),false
+sg_ura_txn,Terrace,独栋有地,排屋(Terrace),true
+sg_ura_txn,Semi-detached,独栋有地,半独立式洋房(Semi-D),true
+sg_ura_txn,Detached,独栋有地,独立式洋房(Detached/Bungalow),true
+sg_ura_txn,Strata Terrace,独栋有地,分层排屋(Strata Terrace),true
+sg_ura_txn,Strata Semi-detached,独栋有地,分层半独立洋房(Strata Semi-D),true
+sg_ura_txn,Strata Detached,独栋有地,分层独立洋房(Strata Detached),true
+sg_ura_rental,Non-landed Properties,公寓,非有地私宅(Condo/Apt),false
+sg_ura_rental,Executive Condominium,公寓,执行共管公寓(EC),false
+sg_ura_rental,Terrace House,独栋有地,排屋(Terrace),true
+sg_ura_rental,Semi-Detached House,独栋有地,半独立式洋房(Semi-D),true
+sg_ura_rental,Detached House,独栋有地,独立式洋房(Detached),true
+sg_hdb,HDB,公共组屋,政府公共组屋(HDB),false
+jp_mlit,中古マンション等,公寓,日本二手公寓(中古マンション),false
+jp_mlit,宅地(土地と建物),独栋有地,日本一户建/带建宅地,true
+jp_mlit,宅地(土地),土地,日本纯宅地(土地),true
+jp_mlit,農地,土地,农地,true
+jp_mlit,林地,土地,林地,true

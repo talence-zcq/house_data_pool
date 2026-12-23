@@ -1,0 +1,29 @@
+district_code,geo_key,district_en,district_zh,popular_landmarks_zh,default_segment,area_tier_zh
+01,SG_D01,Raffles Place / Cecil / Marina / People's Park,第01邮区·莱佛士坊/滨海湾/牛车水,金融CBD/滨海湾核心,CCR,核心区
+02,SG_D02,Anson / Tanjong Pagar,第02邮区·丹戎巴葛/安顺路,CBD南延/华人热门公寓区,CCR,核心区
+03,SG_D03,Queenstown / Tiong Bahru,第03邮区·女皇镇/中峇鲁,近CBD成熟区/百万组屋重镇,RCR,中环区
+04,SG_D04,Telok Blangah / Harbourfront / Sentosa,第04邮区·港湾/直落布兰雅/圣淘沙,圣淘沙豪宅/海景盘,RCR,中环区
+05,SG_D05,Pasir Panjang / Hong Leong Garden / Clementi New Town,第05邮区·金文泰/巴西班让/西海岸,国大NUS周边/学区与科技园,RCR,中环区
+06,SG_D06,High Street / Beach Road (part),第06邮区·政府大厦/美芝路,市政核心/稀缺私宅,CCR,核心区
+07,SG_D07,Middle Road / Golden Mile / Bugis,第07邮区·武吉士/美芝路/黄金坊,市中心综合体/商住热点,RCR,中环区
+08,SG_D08,Little India / Farrer Park,第08邮区·花拉公园/小印度,市中心边缘/高租售比区,RCR,中环区
+09,SG_D09,Orchard / Cairnhill / River Valley,第09邮区·乌节路/里峇峇利,传统顶级核心豪宅区,CCR,核心区
+10,SG_D10,Ardmore / Bukit Timah / Holland Road / Tanglin,第10邮区·武吉知马/荷兰村/东陵,传统富人区/顶级名校带,CCR,核心区
+11,SG_D11,Watten Estate / Novena / Thomson,第11邮区·诺维娜/纽顿/汤申,医疗中心/传统名校带,CCR,核心区
+12,SG_D12,Balestier / Toa Payoh / Serangoon,第12邮区·马里士他/大巴窑,中部成熟居住区/性价比高,RCR,中环区
+13,SG_D13,Macpherson / Braddell / Potong Pasir,第13邮区·波东巴西/麦波申/比达达利,新兴规划区/近市中心,RCR,中环区
+14,SG_D14,Geylang / Eunos / Paya Lebar,第14邮区·芽笼/巴耶利峇/友诺士,东部次中心/高租售比热点,RCR,中环区
+15,SG_D15,Katong / Joo Chiat / Amber Road / East Coast,第15邮区·东海岸/加东/马林百列,华人最爱海景与名校富人区,RCR,中环区
+16,SG_D16,Bedok / Upper East Coast / Eastwood / Kew Drive,第16邮区·勿洛/上东海岸,东部宜居成熟区,OCR,外围区
+17,SG_D17,Loyang / Changi,第17邮区·洛阳/樟宜,机场周边/低密度假感,OCR,外围区
+18,SG_D18,Tampines / Pasir Ris,第18邮区·淡滨尼/巴西立,东部区域中心/超大盘活跃区,OCR,外围区
+19,SG_D19,Serangoon Garden / Hougang / Punggol / Sengkang,第19邮区·实龙岗/后港/盛港/榜鹅,东北部刚需与改善主力成交区,OCR,外围区
+20,SG_D20,Bishan / Ang Mo Kio,第20邮区·碧山/宏茂桥,中部黄金居住与名校区,RCR,中环区
+21,SG_D21,Upper Bukit Timah / Clementi Park / Ulu Pandan,第21邮区·上武吉知马/美世界,西部名校与自然绿肺改善区,RCR,中环区
+22,SG_D22,Jurong / Boon Lay / Tuas,第22邮区·裕廊湖区/文礼,西部第二CBD规划热点,OCR,外围区
+23,SG_D23,Hillview / Dairy Farm / Bukit Panjang / Choa Chu Kang,第23邮区·武吉班让/山景/蔡厝港,西北部生态居住区,OCR,外围区
+24,SG_D24,Lim Chu Kang / Tengah,第24邮区·登加/林厝港,西部森林新镇规划区,OCR,外围区
+25,SG_D25,Kranji / Woodgrove / Woodlands,第25邮区·兀兰/克兰芝,北部区域中心/新柔地铁利好区,OCR,外围区
+26,SG_D26,Upper Thomson / Springleaf,第26邮区·上汤申/春叶,北部低密生态与有地住宅区,OCR,外围区
+27,SG_D27,Yishun / Sembawang,第27邮区·义顺/三巴旺,北部高性价比刚需区,OCR,外围区
+28,SG_D28,Seletar / Yio Chu Kang,第28邮区·实里达/杨厝港,航空园周边/低密有地与私宅,OCR,外围区

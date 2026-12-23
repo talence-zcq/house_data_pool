@@ -9,7 +9,7 @@
 | 日期 | 阶段 | 进展与决策 |
 | :--- | :--- | :--- |
 | **2026-12-21** | 战略与架构设计 | 明确“个人数仓对外售卖 + 公众号内容引流”双轮模型；确认外部数据链路必须保留极简 `ODS`（对象存储/本地 Parquet+JSONL + DuckDB 湖仓一体）；排除国内二手房中介爬数，切入海外官方公开房产库；完成日/新/英/美 4 国评估并规避澳洲 NSW 与美国 Redfin/Zillow 的非商用版权坑；确定 Phase 1 聚焦「日本 + 新加坡」。 |
-| **2026-12-23** | 凭证申请、建仓与新加坡 ODS 首次全量跑通 | 解决 URA 注册页 `403 Forbidden` 并成功拿到 `URA_ACCESS_KEY`；搭建 `house_data_pool` 经验库与 Python 采集工程（`.venv` + `duckdb`）；首次全量跑通新加坡 HDB + URA 四大底表（共 **65.3 万+ 条官方记录**，耗时 69 秒，压缩后仅约 6 MB）并验证幂等重跑与审计日志。 |
+| **2026-12-23** | 凭证申请、建仓、ODS 跑通与新加坡 CDM 首次落库 | 解决 URA 注册页 `403 Forbidden` 并拿到 `URA_ACCESS_KEY`；完成日本 MLIT Key 表单提交；搭建 `house_data_pool` 经验库、新加坡 ODS 采集（65.3 万+ 条）与日本 ODS 采集器+单测；定稿星型双语 CDM（每国 1 张房屋大维表 + 下分上合交易视图），跑通 DuckDB `build_cdm.py`（全量建库+导 Parquet 仅耗时 **14.13 秒**），通过 PK/FK 校验并与 URA 官方租金中位数对账达 **`r = 0.9832`**。 |
 
 ---
 
@@ -64,6 +64,18 @@
 * **解法**：
   1. 在 `fetch_jp_mlit.py` 中将 `404` 明确映射为 `status="empty"` 审计记录而不中断回刷循环，并兼容原始 gzip 字节解码与 `429` 退避重试（已通过 `tests/test_ods_jp_mlit.py` 单元测试验证）；
   2. 先提交 `https://www.reinfolib.mlit.go.jp/api/request/` 申请，拿到 Key 填入 `.env` 的 `MLIT_API_KEY` 即可零改动一键拉齐东京/大阪近 5 年全量数据。
+
+### 坑 11：DuckDB Python 对十万级数据用 `executemany` 逐行写入极慢（60 秒+）
+* **现象**：最初在 `build_cdm.py` 中用 `con.executemany("INSERT INTO ...", 268k_rows)` 导入 URA 扁平化记录，耗时超过 60 秒卡住。
+* **解法**：改为用 Python `csv.writer` 流式写入临时 CSV 后，调用 DuckDB 向量化引擎 `read_csv(..., all_varchar=true)` 批量加载，全库 65.3 万行（含 DIM + DWD + DWS + 8 张 Parquet 导出）总耗时直接压到 **14.13 秒**，提速 30~50 倍。
+
+### 坑 12：DuckDB SQL 语法细节（整数除法 `/` 与 `QUALIFY` 顺序）
+* **现象**：DuckDB 中两个整数相除 `1 / 3` 默认返回浮点 `0.3333`（导致季度字符串拼成 `2026Q1.333`）；且 `QUALIFY` 必须放在 `GROUP BY` 之后。
+* **解法**：整数整除显式使用 `//`（如 `((txn_month_num - 1) // 3) + 1`），并严格遵循 `GROUP BY ... QUALIFY ...` 子句顺序。
+
+### 坑 13：新加坡高租售比榜首的“短地契”与“通用占位名”业务陷阱
+* **现象**：实测发现 URA 成交最多的是通用占位名 `LANDED HOUSING DEVELOPMENT`（5,041 笔）；且真实毛租售比第一名 `THE HILLFORD`（6.38%）是罕见的 **60 年退休公寓短地契**，若不标明地契年限极易误导读者。
+* **解法**：在 `dim_sg_property` 中打标 `is_generic_placeholder` 过滤通用占位名，并用正则精准解析出 `60年地契 / 99年地契 / 999年地契 / 永久地契`，在榜单中与官方租金中位数对账列一同透出，提升专业度与可信度。
 
 ---
 

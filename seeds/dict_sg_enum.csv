@@ -1,0 +1,16 @@
+enum_group,raw_code,label_en,label_zh
+market_segment,CCR,Core Central Region,核心中央区(CCR)
+market_segment,RCR,Rest of Central Region,其他中央区(RCR)
+market_segment,OCR,Outside Central Region,中央区以外(OCR)
+sale_type,1,New Sale,一手新盘
+sale_type,2,Sub Sale,期房转售
+sale_type,3,Resale,二手转售
+area_type,Strata,Strata Area,分层面积(Strata)
+area_type,Land,Land Area,土地面积(Land)
+hdb_flat_type,1 ROOM,1 Room,一房式
+hdb_flat_type,2 ROOM,2 Room,二房式
+hdb_flat_type,3 ROOM,3 Room,三房式
+hdb_flat_type,4 ROOM,4 Room,四房式
+hdb_flat_type,5 ROOM,5 Room,五房式
+hdb_flat_type,EXECUTIVE,Executive,行政公寓(EA/EM)
+hdb_flat_type,MULTI-GENERATION,Multi-Generation,三代同堂型
