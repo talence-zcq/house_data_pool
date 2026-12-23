@@ -89,6 +89,53 @@ def inspect_ura(dt: str) -> None:
             )
 
 
+def inspect_jp(dt: str) -> None:
+    print("\n=== 5. jp_mlit/xit002_cities ===")
+    cities_dir = ODS_DIR / "jp_mlit" / "xit002_cities" / f"dt={dt}"
+    if not cities_dir.exists():
+        print(f"No Japan city master files for dt={dt} yet (awaiting MLIT_API_KEY or first run).")
+    else:
+        city_files = sorted(cities_dir.glob("area=*.json.gz"))
+        total_cities = 0
+        for cf in city_files:
+            with gzip.open(cf, "rt", encoding="utf-8") as f:
+                data = json.load(f).get("data") or []
+            total_cities += len(data)
+            print(f"  {cf.name}: {len(data):,} municipalities")
+        print(f"Total municipalities loaded: {total_cities:,}")
+
+    print("\n=== 6. jp_mlit/xit001_transactions ===")
+    txn_root = ODS_DIR / "jp_mlit" / "xit001_transactions"
+    if not txn_root.exists():
+        print("No Japan XIT001 transaction files yet.")
+        return
+    txn_files = sorted(txn_root.glob(f"year=*/quarter=*/area=*/dt={dt}.json.gz"))
+    if not txn_files:
+        # Fallback: show latest across any dt
+        txn_files = sorted(txn_root.glob("year=*/quarter=*/area=*/dt=*.json.gz"))
+    if not txn_files:
+        print("No Japan XIT001 transaction files found.")
+        return
+
+    total_rows = 0
+    periods: set[str] = set()
+    sample_row = None
+    for tf in txn_files:
+        with gzip.open(tf, "rt", encoding="utf-8") as f:
+            data = json.load(f).get("data") or []
+        total_rows += len(data)
+        if data:
+            if sample_row is None:
+                sample_row = data[0]
+            for r in data:
+                if r.get("Period"):
+                    periods.add(str(r["Period"]))
+    print(f"Files: {len(txn_files)} | Total records: {total_rows:,} | Distinct periods: {len(periods)}")
+    if sample_row:
+        print(f"Keys ({len(sample_row)}): {list(sample_row.keys())}")
+        print(f"Sample: {sample_row}")
+
+
 def inspect_log() -> None:
     print("\n=== Audit Log (data/_meta/ingest_log.jsonl) ===")
     if not INGEST_LOG_PATH.exists():
@@ -101,11 +148,12 @@ def inspect_log() -> None:
 
 
 def main() -> None:
-    parser = argparse.ArgumentParser(description="Inspect local ODS snapshots.")
+    parser = argparse.ArgumentParser(description="Inspect local ODS snapshots (SG + JP).")
     parser.add_argument("--dt", default=today_str(), help="Partition date YYYY-MM-DD (default: today)")
     args = parser.parse_args()
     inspect_hdb(args.dt)
     inspect_ura(args.dt)
+    inspect_jp(args.dt)
     inspect_log()
 
 

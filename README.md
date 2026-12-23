@@ -39,7 +39,8 @@
 - [x] **Phase 1.1：新加坡 URA AccessKey 注册完成** — 完成官方表单注册并本地安全归档至 `.env`
 - [x] **Phase 1.2：建立工程知识经验库** — 沉淀全套设计文档、避坑记录与项目脚手架至本仓库
 - [x] **Phase 1.3：新加坡 ODS 采集跑通（HDB + URA）** — 上线 `scripts/ods/` 采集与巡检工具，首次实测落盘 65.3 万+ 条官方记录（HDB 24.7 万 + URA 成交 12.9 万 + URA 租约 26.8 万 + 租金中位数与供应管线）
-- [ ] **Phase 1.4：日本 MLIT API Key 申请与 ODS 接入** — 提交国土交通省「API利用申請」，拿到 Key 后接入 `XIT002` 与 `XIT001`
+- [x] **Phase 1.4a：日本 MLIT ODS 采集脚本与单测就绪** — 完成 `fetch_jp_mlit.py`、`sync_all.py`、巡检扩展、个人申 Key 模板与单元测试（待 `MLIT_API_KEY` 审批邮件到达后一键实测落盘）
+- [ ] **Phase 1.4b：日本 MLIT 实测全量落盘** — 提交申请拿到 `MLIT_API_KEY` 填入 `.env`，拉取东京/大阪近 5 年 `XIT002` + `XIT001` 数据
 - [ ] **Phase 2：CDM 层 DuckDB 建模** — 搭建 `DIM / DWD / DWS` 核心表，跑出新加坡真实租售比榜 & 东京/大阪轨交抗跌榜
 - [ ] **Phase 3：公众号内容闭环与定时调度** — 基于 `DWS` 异动表半自动生成图表与选题初稿，接入周期调度与云端对象存储备份
 - [ ] **Phase 4：横扩新国家与 ADS 商业化** — 扩展英国（HM Land Registry PPD × EPC）与美国纽约（NYC Open Data），按需承接定制 ADS

@@ -59,6 +59,12 @@
 * **现象**：默认 PyPI 下载 `duckdb` 等大包较慢；`git push` 走 HTTPS 443 偶发 21 秒连接超时。
 * **解法**：本地安装依赖时使用清华镜像源（`-i https://pypi.tuna.tsinghua.edu.cn/simple`）；本机已配置 SSH 公钥时，将仓库 `origin` 设为 `git@github.com:talence-zcq/house_data_pool.git` 推送稳定秒通。
 
+### 坑 10：日本 MLIT `XIT001` 无数据季度返回 HTTP `404` 且需提前 5 个工作日申 Key
+* **现象**：查询尚未发布的最新季度或无成交记录的过滤条件时，`XIT001` 直接返回 `404` 而非空数组 `200`；此外日本官方 Key 需人工审核约 5 个工作日（不像新加坡 URA 当场下发）。
+* **解法**：
+  1. 在 `fetch_jp_mlit.py` 中将 `404` 明确映射为 `status="empty"` 审计记录而不中断回刷循环，并兼容原始 gzip 字节解码与 `429` 退避重试（已通过 `tests/test_ods_jp_mlit.py` 单元测试验证）；
+  2. 先提交 `https://www.reinfolib.mlit.go.jp/api/request/` 申请，拿到 Key 填入 `.env` 的 `MLIT_API_KEY` 即可零改动一键拉齐东京/大阪近 5 年全量数据。
+
 ---
 
 ## 3. 持续维护约定（后续更新模板）
