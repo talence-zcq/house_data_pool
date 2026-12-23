@@ -1,0 +1,25 @@
+# Secrets (NEVER commit real keys)
+.env
+.env.*
+!.env.example
+
+# Local raw ODS data & DuckDB warehouse files
+data/
+*.duckdb
+*.duckdb.wal
+*.parquet
+*.json.gz
+*.jsonl.gz
+*.csv
+*.zip
+
+# Python & IDE
+__pycache__/
+*.pyc
+.venv/
+venv/
+.pytest_cache/
+.vscode/
+.idea/
+.DS_Store
+Thumbs.db
